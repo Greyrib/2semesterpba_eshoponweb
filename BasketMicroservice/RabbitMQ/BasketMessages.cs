@@ -1,8 +1,11 @@
 ﻿namespace BasketMicroservice.RabbitMQ;
 
-// Commands (fire-and-forget, sent to BasketMessagingConstants.CommandsQueue)
+// AddItem/SetQuantities: writes, but handled as request/reply queries (see
+// BasketMessageWorker) so callers get the updated basket back
 public record AddItemCommand(string BuyerId, int CatalogItemId, decimal UnitPrice, int Quantity = 1);
 public record SetQuantitiesCommand(int BasketId, Dictionary<string, int> Quantities);
+
+// True fire-and-forget commands, sent to BasketMessagingConstants.CommandsExchange
 public record TransferBasketCommand(string AnonymousId, string UserName);
 public record DeleteBasketCommand(int BasketId);
 

@@ -12,7 +12,7 @@ namespace BasketMicroservice.RabbitMQ;
 
 /// <summary>
 /// Receiver side. Commands arrive pre-sorted into one queue per command type (the
-/// CommandsExchange + bindings route them there - see BasketQueue.InitializeAsync),
+/// CommandsExchange + bindings route them there - see BasketQueue.GetPublisherAsync),
 /// so each consumer here just does its one job with no dispatch/switch needed.
 /// Queries still share one request/reply queue, dispatched on Subject.
 /// </summary>

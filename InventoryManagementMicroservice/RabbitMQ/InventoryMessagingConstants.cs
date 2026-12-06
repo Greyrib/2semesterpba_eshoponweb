@@ -1,4 +1,4 @@
-namespace InventoryManagementMicroservice.RabbitMQ;
+﻿namespace InventoryManagementMicroservice.RabbitMQ;
 
 internal static class InventoryMessagingConstants
 {
