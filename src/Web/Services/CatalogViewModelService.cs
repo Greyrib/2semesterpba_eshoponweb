@@ -6,6 +6,7 @@ using Messaging;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.eShopWeb.ApplicationCore;
 using Microsoft.eShopWeb.ApplicationCore.Entities;
+using Microsoft.eShopWeb.ApplicationCore.InventoryMessaging;
 using Microsoft.eShopWeb.ApplicationCore.Interfaces;
 using Microsoft.eShopWeb.ApplicationCore.Services;
 using Microsoft.eShopWeb.ApplicationCore.Specifications;
@@ -27,6 +28,7 @@ public class CatalogViewModelService : ICatalogViewModelService
     private readonly IRepository<CatalogType> _typeRepository;
     private readonly IUriComposer _uriComposer;
     private readonly IMessageRequester _requester;
+    private readonly InventoryRpcClient _inventoryRpc;
     private readonly FeatureToggleOptions _featureToggles;
 
     public CatalogViewModelService(
@@ -36,6 +38,7 @@ public class CatalogViewModelService : ICatalogViewModelService
         IRepository<CatalogType> typeRepository,
         IUriComposer uriComposer,
         IMessageRequester requester,
+        InventoryRpcClient inventoryRpc,
         IOptions<FeatureToggleOptions> featureToggles)
     {
         _logger = loggerFactory.CreateLogger<CatalogViewModelService>();
@@ -44,6 +47,7 @@ public class CatalogViewModelService : ICatalogViewModelService
         _typeRepository = typeRepository;
         _uriComposer = uriComposer;
         _requester = requester;
+        _inventoryRpc = inventoryRpc;
         _featureToggles = featureToggles.Value;
     }
 
@@ -86,6 +90,16 @@ public class CatalogViewModelService : ICatalogViewModelService
                 PictureUri = _uriComposer.ComposePicUri(i.PictureUri),
                 Price = i.Price
             }).ToList();
+        }
+
+        if (_featureToggles.UseInventoryMicroservice && catalogItems.Count > 0)
+        {
+            var stock = await _inventoryRpc.GetStockAsync(catalogItems.Select(i => i.Id).ToList());
+            var stockById = stock.ToDictionary(s => s.CatalogItemId, s => s.Quantity);
+            foreach (var item in catalogItems)
+            {
+                item.Stock = stockById.GetValueOrDefault(item.Id);
+            }
         }
 
         var vm = new CatalogIndexViewModel()

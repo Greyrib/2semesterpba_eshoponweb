@@ -5,6 +5,7 @@ using BlazorShared;
 using Messaging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.eShopWeb.ApplicationCore.BasketMessaging;
+using Microsoft.eShopWeb.ApplicationCore.InventoryMessaging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.eShopWeb;
@@ -59,6 +60,8 @@ builder.Services.AddMessaging(builder.Configuration.GetSection("Messaging").Bind
 builder.Services.AddRequestResponse(replyQueue: "publicapi.catalog.replies");
 builder.Services.AddSingleton<BasketQueue>();
 builder.Services.AddSingleton<BasketRpcClient>();
+builder.Services.AddSingleton<InventoryQueue>();
+builder.Services.AddSingleton<InventoryRpcClient>();
 
 var key = Encoding.ASCII.GetBytes(AuthorizationConstants.JWT_SECRET_KEY);
 builder.Services.AddAuthentication(config =>
@@ -143,11 +146,22 @@ app.Logger.LogInformation("Seeding Database...");
 using (var scope = app.Services.CreateScope())
 {
     var scopedProvider = scope.ServiceProvider;
+
+    // Separate try/catch per context - see src/Web/Program.cs for why: a Catalog seed failure
+    // must not silently skip Identity seeding, or its database never gets created and every
+    // later login fails with "Login failed for user 'sa'".
     try
     {
         var catalogContext = scopedProvider.GetRequiredService<CatalogContext>();
         await CatalogContextSeed.SeedAsync(catalogContext, app.Logger);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "An error occurred seeding the Catalog DB.");
+    }
 
+    try
+    {
         var userManager = scopedProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scopedProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var identityContext = scopedProvider.GetRequiredService<AppIdentityDbContext>();
@@ -155,7 +169,7 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        app.Logger.LogError(ex, "An error occurred seeding the DB.");
+        app.Logger.LogError(ex, "An error occurred seeding the Identity DB.");
     }
 }
 

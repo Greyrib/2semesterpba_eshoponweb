@@ -5,9 +5,11 @@ using System.Threading.Tasks;
 using Ardalis.GuardClauses;
 using Messaging;
 using Microsoft.eShopWeb.ApplicationCore.BasketMessaging;
+using Microsoft.eShopWeb.ApplicationCore.InventoryMessaging;
 using Microsoft.eShopWeb.ApplicationCore.Entities;
 using Microsoft.eShopWeb.ApplicationCore.Entities.BasketAggregate;
 using Microsoft.eShopWeb.ApplicationCore.Entities.OrderAggregate;
+using Microsoft.eShopWeb.ApplicationCore.Exceptions;
 using Microsoft.eShopWeb.ApplicationCore.Interfaces;
 using Microsoft.eShopWeb.ApplicationCore.Specifications;
 using Microsoft.Extensions.Options;
@@ -22,6 +24,8 @@ public class OrderService : IOrderService
     private readonly IRepository<CatalogItem> _itemRepository;
     private readonly IMessageRequester _requester;
     private readonly BasketRpcClient? _basketRpc;
+    private readonly InventoryQueue? _inventoryQueue;
+    private readonly InventoryRpcClient? _inventoryRpc;
     private readonly FeatureToggleOptions _featureToggles;
 
     public OrderService(IRepository<Basket> basketRepository,
@@ -30,7 +34,9 @@ public class OrderService : IOrderService
         IUriComposer uriComposer,
         IMessageRequester requester,
         IOptions<FeatureToggleOptions> featureToggles,
-        BasketRpcClient? basketRpc = null)
+        BasketRpcClient? basketRpc = null,
+        InventoryQueue? inventoryQueue = null,
+        InventoryRpcClient? inventoryRpc = null)
     {
         _orderRepository = orderRepository;
         _uriComposer = uriComposer;
@@ -39,6 +45,8 @@ public class OrderService : IOrderService
         _requester = requester;
         _featureToggles = featureToggles.Value;
         _basketRpc = basketRpc;
+        _inventoryQueue = inventoryQueue;
+        _inventoryRpc = inventoryRpc;
     }
 
     public async Task CreateOrderAsync(int basketId, Address shippingAddress)
@@ -55,6 +63,11 @@ public class OrderService : IOrderService
             ? await GetCatalogItemsFromMicroservice(catalogItemIds)
             : await GetCatalogItemsFromLocalDatabase(catalogItemIds);
 
+        if (_featureToggles.UseInventoryMicroservice)
+        {
+            await EnsureSufficientStockAsync(basket.Items);
+        }
+
         var items = basket.Items.Select(basketItem =>
         {
             var catalogItem = catalogItems.First(c => c.Id == basketItem.CatalogItemId);
@@ -66,6 +79,31 @@ public class OrderService : IOrderService
         var order = new Order(basket.BuyerId, shippingAddress, items);
 
         await _orderRepository.AddAsync(order);
+
+        if (_featureToggles.UseInventoryMicroservice)
+        {
+            foreach (var basketItem in basket.Items)
+            {
+                await _inventoryQueue!.DecrementStockAsync(basketItem.CatalogItemId, basketItem.Quantity);
+            }
+        }
+    }
+
+    // Checked before the order is created, so insufficient stock blocks checkout instead of
+    // only being reflected in a best-effort decrement afterwards.
+    private async Task EnsureSufficientStockAsync(IEnumerable<BasketItem> basketItems)
+    {
+        var stock = await _inventoryRpc!.GetStockAsync(basketItems.Select(i => i.CatalogItemId).ToList());
+        var stockById = stock.ToDictionary(s => s.CatalogItemId, s => s.Quantity);
+
+        foreach (var basketItem in basketItems)
+        {
+            var available = stockById.GetValueOrDefault(basketItem.CatalogItemId);
+            if (basketItem.Quantity > available)
+            {
+                throw new InsufficientStockException(basketItem.CatalogItemId, basketItem.Quantity, available);
+            }
+        }
     }
 
     private async Task<Basket?> GetBasketFromLocalDatabase(int basketId)

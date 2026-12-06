@@ -64,6 +64,30 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  sqlserverInventory:
+    image: mcr.microsoft.com/azure-sql-edge
+    ports:
+      - "1435:1433"
+    environment:
+      - SA_PASSWORD=@someThingComplicated1234
+      - ACCEPT_EULA=Y
+    networks:
+      - InventoryDbNetwork
+
+  inventorymanagementmicroservice:
+    image: ${DOCKER_REGISTRY-}inventorymanagementmicroservice
+    build:
+      context: .
+      dockerfile: InventoryManagementMicroservice/Dockerfile
+    depends_on:
+      sqlserverInventory:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - default
+      - InventoryDbNetwork
+
   rabbitmq:
     image: rabbitmq:4-management
     ports:
@@ -77,4 +101,6 @@ services:
 
 networks:
   CatalogDbNetwork:
+    driver: bridge
+  InventoryDbNetwork:
     driver: bridge

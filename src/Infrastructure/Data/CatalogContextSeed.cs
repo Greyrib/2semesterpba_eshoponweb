@@ -53,7 +53,6 @@ public class CatalogContextSeed
 
             logger.LogError(ex.Message);
             await SeedAsync(catalogContext, logger, retryForAvailability);
-            throw;
         }
     }
 

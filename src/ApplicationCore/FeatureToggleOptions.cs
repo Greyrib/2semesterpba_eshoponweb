@@ -12,4 +12,5 @@ public class FeatureToggleOptions
 
     public bool UseCatalogMicroservice { get; set; }
     public bool UseBasketMicroservice { get; set; }
+    public bool UseInventoryMicroservice { get; set; }
 }

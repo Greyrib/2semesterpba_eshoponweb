@@ -63,6 +63,12 @@ public class CheckoutModel : PageModel
             _logger.LogWarning(emptyBasketOnCheckoutException.Message);
             return RedirectToPage("/Basket/Index");
         }
+        catch (InsufficientStockException insufficientStockException)
+        {
+            _logger.LogWarning(insufficientStockException.Message);
+            ModelState.AddModelError(string.Empty, insufficientStockException.Message);
+            return Page();
+        }
 
         return RedirectToPage("Success");
     }

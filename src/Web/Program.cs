@@ -8,6 +8,7 @@ using BlazorShared;
 using Messaging;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.eShopWeb.ApplicationCore.BasketMessaging;
+using Microsoft.eShopWeb.ApplicationCore.InventoryMessaging;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
@@ -72,6 +73,8 @@ builder.Services.AddMessaging(builder.Configuration.GetSection("Messaging").Bind
 builder.Services.AddRequestResponse(replyQueue: "web.catalog.replies");
 builder.Services.AddSingleton<BasketQueue>();
 builder.Services.AddSingleton<BasketRpcClient>();
+builder.Services.AddSingleton<InventoryQueue>();
+builder.Services.AddSingleton<InventoryRpcClient>();
 
 // Add memory cache services
 builder.Services.AddMemoryCache();
@@ -136,11 +139,23 @@ app.Logger.LogInformation("Seeding Database...");
 using (var scope = app.Services.CreateScope())
 {
     var scopedProvider = scope.ServiceProvider;
+
+    // Separate try/catch per context - a Catalog seed failure must not prevent Identity from
+    // being migrated/seeded. They used to share one try block, so a Catalog exception silently
+    // skipped Identity seeding entirely, leaving its database never created and every later
+    // login failing with "Login failed for user 'sa'" (SQL's error for a nonexistent database).
     try
     {
         var catalogContext = scopedProvider.GetRequiredService<CatalogContext>();
         await CatalogContextSeed.SeedAsync(catalogContext, app.Logger);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "An error occurred seeding the Catalog DB.");
+    }
 
+    try
+    {
         var userManager = scopedProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scopedProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var identityContext = scopedProvider.GetRequiredService<AppIdentityDbContext>();
@@ -148,7 +163,7 @@ using (var scope = app.Services.CreateScope())
     }
     catch (Exception ex)
     {
-        app.Logger.LogError(ex, "An error occurred seeding the DB.");
+        app.Logger.LogError(ex, "An error occurred seeding the Identity DB.");
     }
 }
 
