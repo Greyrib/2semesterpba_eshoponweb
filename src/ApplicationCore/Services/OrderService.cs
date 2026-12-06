@@ -43,8 +43,6 @@ public class OrderService : IOrderService
 
     public async Task CreateOrderAsync(int basketId, Address shippingAddress)
     {
-        // Basket now lives in BasketMicroservice (not this process's DB) once that toggle is
-        // on - reading it via BasketWithItemsSpecification here would always come back empty.
         var basket = _featureToggles.UseBasketMicroservice
             ? await GetBasketFromMicroservice(basketId)
             : await GetBasketFromLocalDatabase(basketId);
